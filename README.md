@@ -1,4 +1,41 @@
-# [ScummVM README](https://www.scummvm.org/) · [![Translation status](https://translations.scummvm.org/widgets/scummvm/-/scummvm/svg-badge.svg)](https://translations.scummvm.org/engage/scummvm/?utm_source=widget) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md#pull-requests)
+# StammVM
+
+> [!IMPORTANT]
+> **100% AI-Coded Experiment:** Every line of StammVM-specific code, build configuration, UI, and documentation in this repository was written entirely by AI on top of upstream [ScummVM](https://www.scummvm.org/).
+
+**StammVM** is a playful pun on **ScummVM** — in Hebrew, *stam* (*סתם*) means **"for no reason"** or **"nothing"**.
+
+It started as an experiment to answer a simple question:
+
+> *"What if we didn't have to worry about maintaining dozens of legacy ports, and could focus exclusively on modern platforms — iOS, Android, Web, and Desktop (Windows, macOS, Linux)?"*
+
+---
+
+### Screenshots
+
+| Desktop Library & Hero Stage | In-Game Pause, Save & Options (F5) |
+| :---: | :---: |
+| ![StammVM Desktop Library](docs/stammvm/desktop-hero.png) | ![StammVM In-Game Menu](docs/stammvm/ingame-menu.png) |
+
+| WebAssembly (Live in Browser) | Mobile Portrait Detail |
+| :---: | :---: |
+| ![StammVM WebAssembly](docs/stammvm/ingame-wasm.png) | <img src="docs/stammvm/mobile-hero.png" alt="StammVM Mobile" width="260" /> |
+
+---
+
+### What's New in StammVM
+
+- **Headless C++ Backend & Thin C ABI (`backends/stammvm/`, `include/stammvm/`, `gui/stammvm/`):** A clean `OSystem` implementation that delegates directly to ScummVM's native `ConfMan`, `EngineMan`, `SaveFileManager`, and `Audio::Mixer` through `libstammvm_core` — with native `AAudio` on Android, `SDL3` on desktop, and Web Audio in WebAssembly.
+- **Modern CMake + vcpkg Build System (`CMakeLists.txt`, `cmake/`, `vcpkg.json`):** Automated CMake engine generation for all 125 upstream ScummVM engines, unified CMake + Flutter desktop builds (`StammVM.exe`), Android NDK (`arm64-v8a`) builds, and an Emscripten WebAssembly target for chromeless single-game web deployments.
+- **Modern Cross-Platform Flutter UI (`ports/flutter/`):**
+  - Adaptive desktop & mobile launcher with full-bleed hero artwork, Polaroid save-slot previews, and live SteamGridDB v2 artwork fetching & caching.
+  - Native in-game F5 pause, save/load, and runtime options overlay (aspect ratio, CRT scanlines, live volume/mute, subtitles).
+  - Mobile-first controls: app-wide immersive fullscreen, auto-hiding HUD pill, full-screen fine-precision virtual trackpad with corner L/R click pad, virtual gamepad overlay, native soft keyboard, and native Android/iOS folder pickers.
+- **Easy to Keep Updated with Upstream:** Because an opinionated experiment like this is unlikely to ever be merged into upstream ScummVM, StammVM is structured as a **purely additive layer** (`0` deleted upstream files, `0` edits under `engines/`). Pulling in new engines and fixes from `scummvm/scummvm` is a clean, low-friction rebase.
+
+---
+
+## Original Upstream [ScummVM README](https://www.scummvm.org/) · [![Translation status](https://translations.scummvm.org/widgets/scummvm/-/scummvm/svg-badge.svg)](https://translations.scummvm.org/engage/scummvm/?utm_source=widget) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md#pull-requests)
 
 ## About ScummVM
 
@@ -78,3 +115,8 @@ A massive thank you to the entire team for making the ScummVM project possible. 
 > Good Luck and Happy Adventuring\!
 > The ScummVM team.
 > <https://www.scummvm.org/>
+
+---
+
+> [!NOTE]
+> **AI Disclosure:** All StammVM additions in this fork (the headless backend, CMake/vcpkg build system, Flutter frontend, mobile/WebAssembly ports, and this StammVM README section) were **entirely and fully AI-coded** on top of upstream ScummVM.
