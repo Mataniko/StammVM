@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../data/repositories/game_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../models/game.dart';
@@ -26,6 +27,8 @@ class ScannerView extends StatefulWidget {
 }
 
 class _ScannerViewState extends State<ScannerView> {
+  static const MethodChannel _platformChannel =
+      MethodChannel('com.stammvm.stammvm_mobile/platform');
   static const Color _cardBg = Color(0xFF181715);
   static const Color _cardBorder = Color(0xFF2E2C29);
   static const Color _inputFill = Color(0xFF1F1E1C);
@@ -50,6 +53,25 @@ class _ScannerViewState extends State<ScannerView> {
       _createdOwnViewModel = true;
     }
     _pathController = TextEditingController(text: _viewModel.targetPath);
+    if (_pathController.text.isEmpty &&
+        (Platform.isAndroid || Platform.isIOS)) {
+      _loadDefaultMobileGamesDir();
+    }
+  }
+
+  Future<void> _loadDefaultMobileGamesDir() async {
+    try {
+      final defaultDir = await _platformChannel
+          .invokeMethod<String>('getDefaultGamesDirectory');
+      if (!mounted || defaultDir == null || defaultDir.trim().isEmpty) return;
+      if (_pathController.text.isEmpty) {
+        final clean = defaultDir.trim();
+        setState(() {
+          _pathController.text = clean;
+        });
+        _viewModel.setTargetPath(clean);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -94,6 +116,8 @@ class _ScannerViewState extends State<ScannerView> {
           if (result.exitCode == 0) {
             picked = result.stdout.toString().trim();
           }
+        } else if (Platform.isAndroid || Platform.isIOS) {
+          picked = await _platformChannel.invokeMethod<String>('pickDirectory');
         }
       } catch (_) {
         // Fallback silently if native picker process is unavailable

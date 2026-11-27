@@ -100,10 +100,22 @@ class StammVMFfiService {
   }
 
   static void _initCoreConfig(StammVmBindings bindings, String? configPath) {
+    var effectiveConfigPath = configPath;
+    if ((effectiveConfigPath == null || effectiveConfigPath.isEmpty) &&
+        Platform.isAndroid) {
+      const androidFilesDir =
+          '/data/user/0/com.stammvm.stammvm_mobile/files';
+      try {
+        final dir = Directory(androidFilesDir);
+        if (!dir.existsSync()) dir.createSync(recursive: true);
+        effectiveConfigPath = '$androidFilesDir/stammvm.ini';
+      } catch (_) {}
+    }
     final cfgPtr = calloc<StammVM_Config>();
-    final iniUtf8 = (configPath != null && configPath.isNotEmpty)
-        ? configPath.toNativeUtf8()
-        : ffi.nullptr;
+    final iniUtf8 =
+        (effectiveConfigPath != null && effectiveConfigPath.isNotEmpty)
+            ? effectiveConfigPath.toNativeUtf8()
+            : ffi.nullptr;
     try {
       if (iniUtf8 != ffi.nullptr) {
         cfgPtr.ref.configPath = iniUtf8.cast<ffi.Char>();
