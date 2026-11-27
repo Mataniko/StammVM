@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 
 import '../../models/app_settings.dart';
@@ -43,7 +45,9 @@ class InGameOptionsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewportWidth = MediaQuery.sizeOf(context).width;
-    final showTouchInputMode = viewportWidth < 900 || isTrackpadMode;
+    final isMobileHost = Platform.isAndroid || Platform.isIOS;
+    final showTouchInputMode =
+        viewportWidth < 900 || isTrackpadMode || isMobileHost;
 
     return SingleChildScrollView(
       key: const ValueKey('tab_options'),
@@ -59,14 +63,16 @@ class InGameOptionsTab extends StatelessWidget {
           ),
           const SizedBox(height: 8),
 
-          // 2. Window / Fullscreen Mode
-          _LiveStampRow(
-            label: 'Window Mode (F11)',
-            options: const ['WINDOWED', 'FULLSCREEN'],
-            currentValue: isFullscreen ? 'FULLSCREEN' : 'WINDOWED',
-            onSelect: (val) => onSelectFullscreen(val == 'FULLSCREEN'),
-          ),
-          const SizedBox(height: 8),
+          // 2. Window / Fullscreen Mode (desktop only; mobile is always immersive)
+          if (!isMobileHost) ...[
+            _LiveStampRow(
+              label: 'Window Mode (F11)',
+              options: const ['WINDOWED', 'FULLSCREEN'],
+              currentValue: isFullscreen ? 'FULLSCREEN' : 'WINDOWED',
+              onSelect: (val) => onSelectFullscreen(val == 'FULLSCREEN'),
+            ),
+            const SizedBox(height: 8),
+          ],
 
           // 3. Dialogue Mode (hidden when GUIO_NOSPEECH is set)
           if (!game.hasNoSpeech) ...[

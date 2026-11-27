@@ -282,9 +282,6 @@ class _InGameViewportViewState extends State<InGameViewportView> {
     _softKeyboardController.dispose();
     _softKeyboardFocusNode.dispose();
     _keyboardFocusNode.dispose();
-    if (_isMobilePlatform) {
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    }
     WindowManagerHelper.restoreLauncherMode();
     super.dispose();
   }
@@ -332,9 +329,7 @@ class _InGameViewportViewState extends State<InGameViewportView> {
 
   void _selectPointerMode(String val) {
     setState(() => _isTrackpadMode = val == 'TRACKPAD');
-    if (!_isFullscreen) {
-      _applyLiveGameOption('windowOrTouchMode', val);
-    }
+    _applyLiveGameOption('windowOrTouchMode', val);
   }
 
   void _toggleLiveMute() {
@@ -717,7 +712,8 @@ class _InGameViewportViewState extends State<InGameViewportView> {
     final ffi = StammVMFfiService.instance;
     final boxColor = widget.game.boxColor;
     final origShortcut = _localGame.originalMenuShortcut;
-    final showMobileControls = MediaQuery.sizeOf(context).width < 900;
+    final showMobileControls =
+        MediaQuery.sizeOf(context).width < 900 || _isMobilePlatform;
 
     return Focus(
       focusNode: _keyboardFocusNode,
@@ -851,6 +847,17 @@ class _InGameViewportViewState extends State<InGameViewportView> {
                   onOpenOriginalMenu:
                       origShortcut != null ? _openOriginalGameMenu : null,
                   showMobileControls: showMobileControls,
+                  isTrackpadActive: _isTrackpadMode,
+                  onToggleTrackpad: () {
+                    final next = _isTrackpadMode ? 'DIRECT' : 'TRACKPAD';
+                    _selectPointerMode(next);
+                    _showToast(
+                      next == 'TRACKPAD'
+                          ? 'Trackpad mode ON — drag anywhere for fine cursor control'
+                          : 'Direct touch mode ON',
+                    );
+                    _scheduleHudAutoHide();
+                  },
                   isGamepadVisible: _showGamepadOverlay,
                   onToggleGamepad: () {
                     _toggleGamepadOverlay();

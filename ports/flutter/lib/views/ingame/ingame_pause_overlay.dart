@@ -431,6 +431,8 @@ class InGameMenuPill extends StatefulWidget {
   final String? originalMenuKeyLabel;
   final VoidCallback? onOpenOriginalMenu;
   final bool showMobileControls;
+  final bool isTrackpadActive;
+  final VoidCallback? onToggleTrackpad;
   final bool isGamepadVisible;
   final VoidCallback? onToggleGamepad;
   final bool isKeyboardVisible;
@@ -444,6 +446,8 @@ class InGameMenuPill extends StatefulWidget {
     this.originalMenuKeyLabel,
     this.onOpenOriginalMenu,
     this.showMobileControls = false,
+    this.isTrackpadActive = false,
+    this.onToggleTrackpad,
     this.isGamepadVisible = false,
     this.onToggleGamepad,
     this.isKeyboardVisible = false,
@@ -461,6 +465,8 @@ class _InGameMenuPillState extends State<InGameMenuPill> {
   Widget build(BuildContext context) {
     final hasOriginal = widget.originalMenuKeyLabel != null &&
         widget.onOpenOriginalMenu != null;
+    final hasMobileTrackpad =
+        widget.showMobileControls && widget.onToggleTrackpad != null;
     final hasMobileKeyboard =
         widget.showMobileControls && widget.onToggleKeyboard != null;
     final hasMobileGamepad =
@@ -489,6 +495,48 @@ class _InGameMenuPillState extends State<InGameMenuPill> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (hasMobileTrackpad) ...[
+                Semantics(
+                  button: true,
+                  toggled: widget.isTrackpadActive,
+                  label: 'Toggle Trackpad Mode',
+                  child: Tooltip(
+                    message: widget.isTrackpadActive
+                        ? 'Trackpad mode ON (tap for Direct touch)'
+                        : 'Direct touch (tap for fine Trackpad mode)',
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      onEnter: (_) => setState(() => _hoveredPart = 'trk'),
+                      onExit: (_) {
+                        if (_hoveredPart == 'trk') {
+                          setState(() => _hoveredPart = null);
+                        }
+                      },
+                      child: GestureDetector(
+                        key: const ValueKey('hud_trackpad_toggle_btn'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.onToggleTrackpad,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+                          child: Icon(
+                            Icons.mouse_rounded,
+                            size: 16,
+                            color: (widget.isTrackpadActive ||
+                                    _hoveredPart == 'trk')
+                                ? widget.accentColor
+                                : const Color(0xFFF5F5F5),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  height: 15,
+                  color: const Color(0x44FFFFFF),
+                ),
+              ],
               if (hasMobileKeyboard) ...[
                 Semantics(
                   button: true,

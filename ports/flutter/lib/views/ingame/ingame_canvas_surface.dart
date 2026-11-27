@@ -55,7 +55,7 @@ class InGameCanvasSurface extends StatefulWidget {
 }
 
 class _InGameCanvasSurfaceState extends State<InGameCanvasSurface> {
-  static const double _dragThresholdPx = 8.0;
+  static const double _dragThresholdPx = 3.0;
   static const int _tapMaxDurationMs = 240;
   static const int _doubleTapWindowMs = 280;
 
@@ -64,6 +64,7 @@ class _InGameCanvasSurfaceState extends State<InGameCanvasSurface> {
   // Relative trackpad cursor & gesture state (for TRACKPAD touch mode)
   double _virtualCursorX = 160.0;
   double _virtualCursorY = 100.0;
+  bool _hasSyncedFrameCenter = false;
   int _lastPressedMouseButton = 1;
   final Map<int, Offset> _activePointers = <int, Offset>{};
   Offset? _pointerDownPos;
@@ -74,6 +75,46 @@ class _InGameCanvasSurfaceState extends State<InGameCanvasSurface> {
   DateTime? _lastTapUpTime;
   int _maxSimultaneousPointers = 0;
   bool _hadMultiTouch = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncVirtualCursorCenterIfNeeded();
+  }
+
+  @override
+  void didUpdateWidget(covariant InGameCanvasSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncVirtualCursorCenterIfNeeded();
+    if (oldWidget.isOverlayOpen != widget.isOverlayOpen ||
+        oldWidget.isTrackpadMode != widget.isTrackpadMode) {
+      if (_isDraggingWithButton) {
+        _isDraggingWithButton = false;
+        widget.onMouseButton(
+          down: false,
+          x: _virtualCursorX.round(),
+          y: _virtualCursorY.round(),
+          button: 1,
+        );
+      }
+      _activePointers.clear();
+      _resetTrackpadGestureState();
+      if (widget.isTrackpadMode &&
+          !oldWidget.isTrackpadMode &&
+          !widget.isOverlayOpen) {
+        widget.onMouseMove(_virtualCursorX.round(), _virtualCursorY.round());
+      }
+    }
+  }
+
+  void _syncVirtualCursorCenterIfNeeded() {
+    if (_hasSyncedFrameCenter) return;
+    if (widget.frameWidth > 0 && widget.frameHeight > 0) {
+      _virtualCursorX = widget.frameWidth / 2.0;
+      _virtualCursorY = widget.frameHeight / 2.0;
+      _hasSyncedFrameCenter = true;
+    }
+  }
 
   void _emitQuickClick({required int button}) {
     final cx = _virtualCursorX.round();
@@ -149,9 +190,13 @@ class _InGameCanvasSurfaceState extends State<InGameCanvasSurface> {
         }
       }
       if (_hasDragged) {
-        _virtualCursorX = (_virtualCursorX + event.delta.dx * 0.75)
+        // Gentle velocity curve: slow thumb nudges move at 0.55x for surgical
+        // 1-pixel hotspot precision; brisk swipes accelerate up to 1.15x.
+        final speed = event.delta.distance;
+        final gain = (0.55 + (speed / 28.0) * 0.60).clamp(0.55, 1.15);
+        _virtualCursorX = (_virtualCursorX + event.delta.dx * gain)
             .clamp(0.0, (frameW - 1).toDouble());
-        _virtualCursorY = (_virtualCursorY + event.delta.dy * 0.75)
+        _virtualCursorY = (_virtualCursorY + event.delta.dy * gain)
             .clamp(0.0, (frameH - 1).toDouble());
         widget.onMouseMove(
           _virtualCursorX.round(),
@@ -249,27 +294,73 @@ class _InGameCanvasSurfaceState extends State<InGameCanvasSurface> {
       return gameView;
     }
 
-    // In TRACKPAD / drag mode, allow dragging & tapping ANYWHERE on the screen
-    // (including black letterbox/pillarbox regions) to steer the virtual cursor.
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (PointerDownEvent event) {
-        widget.onRequestKeyboardFocus();
-        if (widget.isOverlayOpen) return;
-        _handleTrackpadPointerDown(event);
-      },
-      onPointerMove: (PointerMoveEvent event) {
-        if (widget.isOverlayOpen) return;
-        _handleTrackpadPointerMove(event, frameW, frameH);
-      },
-      onPointerUp: (PointerUpEvent event) {
-        if (widget.isOverlayOpen) return;
-        _handleTrackpadPointerUp(event);
-      },
-      onPointerCancel: (PointerCancelEvent event) {
-        _handleTrackpadPointerCancel(event);
-      },
-      child: SizedBox.expand(child: gameView),
+    // In TRACKPAD / drag mode, place a full-screen transparent touch overlay on
+    // top of the entire viewport (including black letterbox/pillarbox regions)
+    // so dragging anywhere moves the cursor with fine precision, plus a subtle
+    // bottom-right L/R click pad for zero-jitter clicks.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        IgnorePointer(
+          ignoring: true,
+          child: SizedBox.expand(child: gameView),
+        ),
+        Positioned.fill(
+          child: Listener(
+            key: const ValueKey('trackpad_fullscreen_overlay'),
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (PointerDownEvent event) {
+              widget.onRequestKeyboardFocus();
+              if (widget.isOverlayOpen) return;
+              _handleTrackpadPointerDown(event);
+            },
+            onPointerMove: (PointerMoveEvent event) {
+              if (widget.isOverlayOpen) return;
+              _handleTrackpadPointerMove(event, frameW, frameH);
+            },
+            onPointerUp: (PointerUpEvent event) {
+              if (widget.isOverlayOpen) {
+                _activePointers.remove(event.pointer);
+                return;
+              }
+              _handleTrackpadPointerUp(event);
+            },
+            onPointerCancel: (PointerCancelEvent event) {
+              _handleTrackpadPointerCancel(event);
+            },
+          ),
+        ),
+        if (!widget.isOverlayOpen)
+          Positioned(
+            right: 12,
+            bottom: 12,
+            child: _TrackpadClickPad(
+              accentColor: widget.accentColor,
+              onLeftDown: () {
+                final cx = _virtualCursorX.round();
+                final cy = _virtualCursorY.round();
+                widget.onMouseMove(cx, cy);
+                widget.onMouseButton(down: true, x: cx, y: cy, button: 1);
+              },
+              onLeftUp: () {
+                final cx = _virtualCursorX.round();
+                final cy = _virtualCursorY.round();
+                widget.onMouseButton(down: false, x: cx, y: cy, button: 1);
+              },
+              onRightDown: () {
+                final cx = _virtualCursorX.round();
+                final cy = _virtualCursorY.round();
+                widget.onMouseMove(cx, cy);
+                widget.onMouseButton(down: true, x: cx, y: cy, button: 2);
+              },
+              onRightUp: () {
+                final cx = _virtualCursorX.round();
+                final cy = _virtualCursorY.round();
+                widget.onMouseButton(down: false, x: cx, y: cy, button: 2);
+              },
+            ),
+          ),
+      ],
     );
   }
 
@@ -393,6 +484,92 @@ class _InGameCanvasSurfaceState extends State<InGameCanvasSurface> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Subtle translucent bottom-right L / R click pad shown in TRACKPAD mode so
+/// players can fine-position the cursor with one thumb anywhere on screen and
+/// click with the other thumb without nudging the cursor.
+class _TrackpadClickPad extends StatelessWidget {
+  final Color accentColor;
+  final VoidCallback onLeftDown;
+  final VoidCallback onLeftUp;
+  final VoidCallback onRightDown;
+  final VoidCallback onRightUp;
+
+  const _TrackpadClickPad({
+    required this.accentColor,
+    required this.onLeftDown,
+    required this.onLeftUp,
+    required this.onRightDown,
+    required this.onRightUp,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('trackpad_lr_click_pad'),
+      decoration: BoxDecoration(
+        color: const Color(0x5A121212),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0x4DFFFFFF),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildButton(
+            key: const ValueKey('trackpad_left_click_btn'),
+            label: 'L',
+            onDown: onLeftDown,
+            onUp: onLeftUp,
+          ),
+          Container(
+            width: 1,
+            height: 20,
+            color: const Color(0x3DFFFFFF),
+          ),
+          _buildButton(
+            key: const ValueKey('trackpad_right_click_btn'),
+            label: 'R',
+            onDown: onRightDown,
+            onUp: onRightUp,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildButton({
+    required Key key,
+    required String label,
+    required VoidCallback onDown,
+    required VoidCallback onUp,
+  }) {
+    return Listener(
+      key: key,
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (_) => onDown(),
+      onPointerUp: (_) => onUp(),
+      onPointerCancel: (_) => onUp(),
+      child: SizedBox(
+        width: 44,
+        height: 36,
+        child: Center(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: Color(0xD9FAF8F4),
+              letterSpacing: 0.4,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

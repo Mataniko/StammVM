@@ -223,6 +223,23 @@ void main() {
       expect(buttons[0].button, 1);
       expect(buttons[1].down, isFalse);
       expect(buttons[1].button, 1);
+
+      // 3. Dragging in the black pillarbox margin (left edge) also steers the cursor
+      moves.clear();
+      final marginDrag = await tester.startGesture(const Offset(10, 300));
+      await tester.pump(const Duration(milliseconds: 20));
+      await marginDrag.moveBy(const Offset(-20, -10));
+      await tester.pump(const Duration(milliseconds: 20));
+      await marginDrag.up();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(moves, isNotEmpty);
+
+      // 4. Corner L / R click pad emits left (1) and right (2) clicks
+      buttons.clear();
+      await tester.tap(find.byKey(const ValueKey('trackpad_right_click_btn')));
+      await tester.pump();
+      expect(buttons.where((b) => b.down && b.button == 2).length, 1);
+      expect(buttons.where((b) => !b.down && b.button == 2).length, 1);
     });
   });
 

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 
 import 'app/stammvm_app.dart'
     if (dart.library.js_interop) 'data/services/stammvm_core_wasm.dart';
@@ -94,6 +95,11 @@ class ChromelessLaunchConfig {
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS)) {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
   final chromeless = ChromelessLaunchConfig.resolve();
 
   if (chromeless.enabled) {

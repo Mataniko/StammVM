@@ -244,7 +244,16 @@ class FfiConfigAndSavesAdapter {
           overridden.add('dialogueMode');
         }
 
-        if (hasConfigKey('fullscreen', domain: targetId)) {
+        final isMobileHost = Platform.isAndroid || Platform.isIOS;
+        if (isMobileHost && hasConfigKey('touch_mode_2d_games', domain: targetId)) {
+          windowOrTouchMode =
+              (getConfigValue('touch_mode_2d_games', domain: targetId) ?? '')
+                          .toLowerCase() ==
+                      'touchpad'
+                  ? 'TRACKPAD'
+                  : 'DIRECT';
+          overridden.add('windowOrTouchMode');
+        } else if (!isMobileHost && hasConfigKey('fullscreen', domain: targetId)) {
           windowOrTouchMode =
               (getConfigValue('fullscreen', domain: targetId) ?? '')
                           .toLowerCase() ==
@@ -440,6 +449,7 @@ class FfiConfigAndSavesAdapter {
           domain: dom,
         );
       } else {
+        removeConfigKey('fullscreen', domain: dom);
         setConfigValue(
           'touch_mode_2d_games',
           game.windowOrTouchMode == 'TRACKPAD' ? 'touchpad' : 'direct',
