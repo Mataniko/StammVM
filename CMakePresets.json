@@ -1,0 +1,164 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "ENABLE_PCH": "ON"
+      }
+    },
+    {
+      "name": "debug-all",
+      "displayName": "Debug (Full Suite)",
+      "description": "Debug build with all engines enabled",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENGINES_PRESET": "ALL"
+      }
+    },
+    {
+      "name": "debug-stable",
+      "displayName": "Debug (Stable Engines)",
+      "description": "Debug build with stable engines preset",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENGINES_PRESET": "STABLE"
+      }
+    },
+    {
+      "name": "debug-minimal",
+      "displayName": "Debug (Minimal Queen)",
+      "description": "Minimal debug build with Queen engine for rapid development",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENGINES_PRESET": "NONE",
+        "ENABLE_QUEEN": "ON"
+      }
+    },
+    {
+      "name": "release-all",
+      "displayName": "Release (Full Suite)",
+      "description": "Release build with all engines enabled",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ENGINES_PRESET": "ALL"
+      }
+    },
+    {
+      "name": "wasm-minimal",
+      "displayName": "WebAssembly (Minimal Lure)",
+      "description": "Emscripten WebAssembly single-engine build (run via emcmake)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "MinSizeRel",
+        "ENGINES_PRESET": "NONE",
+        "ENABLE_LURE": "ON",
+        "ENABLE_PCH": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "debug-all",
+      "configurePreset": "debug-all",
+      "targets": ["stammvm_core_shared", "StammVM_App"]
+    },
+    {
+      "name": "debug-stable",
+      "configurePreset": "debug-stable",
+      "targets": ["stammvm_core_shared", "StammVM_App"]
+    },
+    {
+      "name": "debug-minimal",
+      "configurePreset": "debug-minimal",
+      "targets": ["stammvm_core_shared", "StammVM_App"]
+    },
+    {
+      "name": "release-all",
+      "configurePreset": "release-all",
+      "targets": ["stammvm_core_shared", "StammVM_App"]
+    },
+    {
+      "name": "wasm-minimal",
+      "configurePreset": "wasm-minimal",
+      "targets": ["stammvm_core_wasm"]
+    }
+  ],
+  "packagePresets": [
+    {
+      "name": "release-all",
+      "displayName": "Package Release (Full Suite)",
+      "description": "Package Release distribution with CPack",
+      "configurePreset": "release-all",
+      "generators": ["ZIP"]
+    },
+    {
+      "name": "debug-all",
+      "displayName": "Package Debug",
+      "description": "Package Debug distribution with CPack",
+      "configurePreset": "debug-all",
+      "generators": ["ZIP"]
+    },
+    {
+      "name": "debug-minimal",
+      "displayName": "Package Debug Minimal",
+      "description": "Package Minimal distribution with CPack",
+      "configurePreset": "debug-minimal",
+      "generators": ["ZIP"]
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "release-all",
+      "displayName": "Build & Package Release",
+      "description": "Configure, build, and package Release build",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "release-all"
+        },
+        {
+          "type": "build",
+          "name": "release-all"
+        },
+        {
+          "type": "package",
+          "name": "release-all"
+        }
+      ]
+    },
+    {
+      "name": "debug-minimal",
+      "displayName": "Build & Package Minimal",
+      "description": "Configure, build, and package Minimal debug build",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "debug-minimal"
+        },
+        {
+          "type": "build",
+          "name": "debug-minimal"
+        },
+        {
+          "type": "package",
+          "name": "debug-minimal"
+        }
+      ]
+    }
+  ]
+}

@@ -318,3 +318,23 @@ __pycache__/
 #Ignore Claude instruction files
 CLAUDE.md
 .claude
+
+# StammVM CMake, Flutter, Wasm & local workspace artifacts
+!/CMakeLists.txt
+/build/
+/build_*/
+/build-wasm*/
+/CMakeUserPresets.json
+/vcpkg/
+/stammvm.ini
+/data/media_cache/
+/.research/
+/.agents/
+/.cache/
+*.dmp
+/engines/generated_engines.cmake
+/engines/*/CMakeLists.txt
+/ports/flutter/build/
+/ports/flutter/web/wasm/
+/ports/flutter/test/failures/
+
