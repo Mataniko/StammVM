@@ -13,6 +13,7 @@ dependencies:
   cupertino_icons: ^2.0.0
   ffi: ^2.1.0
   fluent_ui: ^4.16.1
+  http: ^1.2.0
 
 dev_dependencies:
   flutter_test:

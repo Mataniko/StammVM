@@ -105,6 +105,68 @@ class GameRepository {
     return refreshed;
   }
 
+  /// Re-resolves local media assets (`heroImagePath`, `logoImagePath`, `boxArtPath`)
+  /// for [gameId] from the writable cache and bundled media directories.
+  ///
+  /// When [clearMissing] is `true`, assets that no longer exist on disk are
+  /// cleared to `null` instead of retaining stale paths.
+  Game? refreshGameMedia(String gameId, {bool clearMissing = false}) {
+    final idx = _games.indexWhere((g) => g.id == gameId);
+    if (idx == -1) return null;
+    final g = _games[idx];
+    final media = ConfigIniService.resolveMediaAssets(g.id, g.engineId);
+
+    final Game updated;
+    if (clearMissing) {
+      updated = Game(
+        id: g.id,
+        engineId: g.engineId,
+        title: g.title,
+        path: g.path,
+        platform: g.platform,
+        extra: g.extra,
+        guiOptions: g.guiOptions,
+        releaseYear: g.releaseYear,
+        developer: g.developer,
+        lastPlayed: g.lastPlayed,
+        isFavorite: g.isFavorite,
+        coverAccent: g.coverAccent,
+        tagline: g.tagline,
+        synopsis: g.synopsis,
+        timePlayed: g.timePlayed,
+        isValid: g.isValid,
+        heroImagePath: media.heroImagePath,
+        logoImagePath: media.logoImagePath,
+        screenshotPaths: media.screenshotPaths.isNotEmpty
+            ? media.screenshotPaths
+            : g.screenshotPaths,
+        boxArtPath: media.boxArtPath,
+        saveSlotName: g.saveSlotName,
+        saveScreenshotPath: g.saveScreenshotPath,
+        saveSlotIndex: g.saveSlotIndex,
+        latestSaveSlot: g.latestSaveSlot,
+        saveSnapshots: g.saveSnapshots,
+        videoFilter: g.videoFilter,
+        soundHardware: g.soundHardware,
+        dialogueMode: g.dialogueMode,
+        windowOrTouchMode: g.windowOrTouchMode,
+        overriddenFields: g.overriddenFields,
+        extraGuiOptions: g.extraGuiOptions,
+      );
+    } else {
+      updated = g.copyWith(
+        heroImagePath: media.heroImagePath ?? g.heroImagePath,
+        logoImagePath: media.logoImagePath ?? g.logoImagePath,
+        boxArtPath: media.boxArtPath ?? g.boxArtPath,
+        screenshotPaths: media.screenshotPaths.isNotEmpty
+            ? media.screenshotPaths
+            : g.screenshotPaths,
+      );
+    }
+    _games[idx] = updated;
+    return updated;
+  }
+
   /// Removes a game from the library and from C++ `ConfMan` by ID.
   void removeGame(String gameId) {
     _games.removeWhere((g) => g.id == gameId);

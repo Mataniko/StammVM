@@ -2,19 +2,32 @@ import 'dart:io';
 import 'package:flutter/painting.dart';
 import '../../models/app_settings.dart';
 import '../../models/game.dart';
+import 'artwork_cache_service.dart';
 import 'stammvm_ffi_service.dart';
 
 /// Pure facade over ScummVM's C++ `ConfMan` and `SaveFileManager` via [StammVMFfiService],
-/// paired with UI media cache asset resolution (`data/media_cache/<gameId>/`).
+/// paired with UI media cache asset resolution (user writable cache first,
+/// falling back per-asset to bundled `data/media_cache/<gameId>/`).
 class ConfigIniService {
-  /// Resolves media assets for a given game ID and engine ID from `data/media_cache`,
-  /// and queries C++ `SaveFileManager` (`stammvm_list_saves`) for real save slot metadata.
+  /// Resolves media assets for a given game ID and engine ID from the writable
+  /// user media cache and bundled `data/media_cache`, and queries C++
+  /// `SaveFileManager` (`stammvm_list_saves`) for real save slot metadata.
   static Game populateGameMedia(
     Game game, {
     String? customConfigPath,
   }) {
     final lowerId = game.id.toLowerCase();
-    final isNoArtGame = lowerId == 'lure' || lowerId.startsWith('lure-');
+    final isLureGame = lowerId == 'lure' || lowerId.startsWith('lure-');
+    final userMedia = _resolveMediaAssetsFromRoot(
+      ArtworkCacheService.resolveWritableCacheRoot(),
+      game.id,
+      game.engineId,
+      preferUserHeroFirst: true,
+    );
+    final hasUserCachedArt = userMedia.heroImagePath != null ||
+        userMedia.logoImagePath != null ||
+        userMedia.boxArtPath != null;
+    final isNoArtGame = isLureGame && !hasUserCachedArt;
     final media = isNoArtGame
         ? (
             heroImagePath: null,
@@ -76,7 +89,7 @@ class ConfigIniService {
 
     var guiOptions = game.guiOptions;
     if (guiOptions.isEmpty &&
-        (isNoArtGame ||
+        (isLureGame ||
             (game.extra.toUpperCase().contains('VGA') &&
                 !game.extra.toUpperCase().contains('CD')) ||
             game.extra.toUpperCase().contains('FLOPPY'))) {
@@ -197,13 +210,21 @@ class ConfigIniService {
     }
   }
 
-  /// Finds available media assets for a game ID from `data/media_cache/<gameId>/`.
+  /// Finds available media assets for a game ID, checking the writable user
+  /// media cache first and falling back per-asset to bundled `data/media_cache/`.
   static ({
     String? heroImagePath,
     String? logoImagePath,
     List<String> screenshotPaths,
     String? boxArtPath,
   }) resolveMediaAssets(String gameId, [String engineId = '']) {
+    final userMedia = _resolveMediaAssetsFromRoot(
+      ArtworkCacheService.resolveWritableCacheRoot(),
+      gameId,
+      engineId,
+      preferUserHeroFirst: true,
+    );
+
     final exeDir = _tryResolveExeDir();
     final exeParentDir = exeDir.isNotEmpty ? Directory(exeDir).parent.path : '';
     final candidatesDirs = <String>{
@@ -214,17 +235,45 @@ class ConfigIniService {
       Directory.current.parent.parent.path,
     };
 
-    Directory? mediaCacheDir;
+    Directory? bundledCacheDir;
     for (final base in candidatesDirs) {
       final d = Directory(
           '$base${Platform.pathSeparator}data${Platform.pathSeparator}media_cache');
       if (d.existsSync()) {
-        mediaCacheDir = d;
+        bundledCacheDir = d;
         break;
       }
     }
 
-    if (mediaCacheDir == null) {
+    final bundledMedia = _resolveMediaAssetsFromRoot(
+      bundledCacheDir,
+      gameId,
+      engineId,
+      preferUserHeroFirst: false,
+    );
+
+    return (
+      heroImagePath: userMedia.heroImagePath ?? bundledMedia.heroImagePath,
+      logoImagePath: userMedia.logoImagePath ?? bundledMedia.logoImagePath,
+      screenshotPaths: userMedia.screenshotPaths.isNotEmpty
+          ? userMedia.screenshotPaths
+          : bundledMedia.screenshotPaths,
+      boxArtPath: userMedia.boxArtPath ?? bundledMedia.boxArtPath,
+    );
+  }
+
+  static ({
+    String? heroImagePath,
+    String? logoImagePath,
+    List<String> screenshotPaths,
+    String? boxArtPath,
+  }) _resolveMediaAssetsFromRoot(
+    Directory? mediaCacheDir,
+    String gameId,
+    String engineId, {
+    required bool preferUserHeroFirst,
+  }) {
+    if (mediaCacheDir == null || !mediaCacheDir.existsSync()) {
       return (
         heroImagePath: null,
         logoImagePath: null,
@@ -268,29 +317,55 @@ class ConfigIniService {
       return null;
     }
 
-    final heroImagePath = findFirstExisting([
-      'fanart.jpg',
-      'fanart.png',
-      'header.jpg',
-      'header.png',
-      'hero.png',
-      'hero.bmp',
-      'fanart.bmp',
-      'header.bmp',
-    ]);
+    final heroImagePath = findFirstExisting(
+      preferUserHeroFirst
+          ? const [
+              'hero.png',
+              'hero.jpg',
+              'hero.webp',
+              'hero.bmp',
+              'fanart.jpg',
+              'fanart.png',
+              'fanart.webp',
+              'header.jpg',
+              'header.png',
+              'header.webp',
+              'fanart.bmp',
+              'header.bmp',
+            ]
+          : const [
+              'fanart.jpg',
+              'fanart.png',
+              'header.jpg',
+              'header.png',
+              'hero.png',
+              'hero.jpg',
+              'hero.webp',
+              'hero.bmp',
+              'fanart.bmp',
+              'header.bmp',
+            ],
+    );
 
-    final logoImagePath = findFirstExisting([
+    final logoImagePath = findFirstExisting(const [
       'logo.png',
+      'logo.webp',
+      'logo.jpg',
       'logo.bmp',
     ]);
 
-    final boxArtPath = findFirstExisting([
-      'cover.jpg',
+    final boxArtPath = findFirstExisting(const [
       'cover.png',
+      'cover.jpg',
+      'cover.webp',
+      'cover.bmp',
       'header.png',
       'header.jpg',
+      'header.webp',
       'header.bmp',
       'hero.png',
+      'hero.jpg',
+      'hero.webp',
       'hero.bmp',
     ]);
 
@@ -300,6 +375,7 @@ class ConfigIniService {
         'screenshot_$i.png',
         'screenshot_$i.bmp',
         'screenshot_$i.jpg',
+        'screenshot_$i.webp',
       ]);
       if (shot != null) {
         screenshotPaths.add(shot);

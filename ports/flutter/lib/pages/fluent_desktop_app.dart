@@ -210,6 +210,9 @@ class _StammVMWindowsMainPageState extends State<StammVMWindowsMainPage> {
                     key: const ValueKey('settings'),
                     settings: _viewModel.settings,
                     onSettingsChanged: _viewModel.updateGlobalSettings,
+                    onDownloadMissingArtwork:
+                        _viewModel.fetchMissingArtworkForAllGames,
+                    onClearArtworkCache: () => _viewModel.clearArtworkCache(),
                     onBack: () => setState(() => _showSettings = false),
                   )
                 : _showAbout
@@ -381,6 +384,8 @@ class _StammVMWindowsMainPageState extends State<StammVMWindowsMainPage> {
         key: const ValueKey('settings'),
         settings: _viewModel.settings,
         onSettingsChanged: _viewModel.updateGlobalSettings,
+        onDownloadMissingArtwork: _viewModel.fetchMissingArtworkForAllGames,
+        onClearArtworkCache: () => _viewModel.clearArtworkCache(),
         onBack: () => setState(() => _showSettings = false),
       );
     }
@@ -528,6 +533,13 @@ class _StammVMWindowsMainPageState extends State<StammVMWindowsMainPage> {
             onResetCustomOverrides: () =>
                 _viewModel.resetCustomOverrides(game),
             onRemoveGame: () => _viewModel.removeGame(game),
+            isFetchingArtwork: _viewModel.isFetchingArtwork(game.id),
+            onFetchArtwork: ({bool forceRefresh = false}) =>
+                _viewModel.fetchArtworkForGame(
+              game,
+              forceRefresh: forceRefresh,
+            ),
+            onArtworkChanged: () => _viewModel.refreshGameMedia(game.id),
           ),
         ),
       ],

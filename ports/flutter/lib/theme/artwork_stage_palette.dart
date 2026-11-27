@@ -75,6 +75,16 @@ class ArtworkStagePalette {
   /// Notifies listeners when an async artwork sample finishes populating [_cache].
   static final ValueNotifier<int> revision = ValueNotifier<int>(0);
 
+  /// Evicts cached palette and bleed zones for [artPath] and notifies listeners
+  /// so newly downloaded or swapped artwork immediately refreshes stage colors.
+  static void invalidate(String artPath) {
+    if (artPath.isEmpty) return;
+    _cache.remove(artPath);
+    _seamZonesCache.remove(artPath);
+    _inFlight.remove(artPath);
+    revision.value++;
+  }
+
   /// Synchronously returns cached 3-zone (`L / C / R`) chromatic floor tints
   /// for [artPath] when decoded, or [fallback] across all 3 zones until ready.
   static BleedZoneTriplet resolveBleedZones({

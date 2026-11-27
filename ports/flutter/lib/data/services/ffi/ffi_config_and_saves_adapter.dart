@@ -472,8 +472,8 @@ class FfiConfigAndSavesAdapter {
   AppSettings loadGlobalSettings() {
     if (!_ensureLoaded()) return const AppSettings();
 
-    bool readBool(String key, bool fallback) {
-      final v = getConfigValue(key)?.toLowerCase();
+    bool readBool(String key, bool fallback, {String? domain}) {
+      final v = getConfigValue(key, domain: domain)?.toLowerCase();
       if (v == 'true' || v == '1') return true;
       if (v == 'false' || v == '0') return false;
       return fallback;
@@ -498,6 +498,10 @@ class FfiConfigAndSavesAdapter {
       stageColorMode: StageColorMode.fromConfigValue(
         getConfigValue('stammvm_stage_color_mode'),
       ),
+      steamGridDbApiKey:
+          getConfigValue('steamgriddb_api_key', domain: 'stammvm') ?? '',
+      autoFetchArtwork:
+          readBool('auto_fetch_artwork', true, domain: 'stammvm'),
     );
   }
 
@@ -522,6 +526,21 @@ class FfiConfigAndSavesAdapter {
     } else {
       removeConfigKey('music_driver');
     }
+    final trimmedApiKey = settings.steamGridDbApiKey.trim();
+    if (trimmedApiKey.isNotEmpty) {
+      setConfigValue(
+        'steamgriddb_api_key',
+        trimmedApiKey,
+        domain: 'stammvm',
+      );
+    } else {
+      removeConfigKey('steamgriddb_api_key', domain: 'stammvm');
+    }
+    setConfigValue(
+      'auto_fetch_artwork',
+      settings.autoFetchArtwork ? 'true' : 'false',
+      domain: 'stammvm',
+    );
     flushConfig();
   }
 

@@ -1,13 +1,15 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../../models/game.dart';
+import 'artwork_picker_dialog.dart';
 import 'extra_engine_options_band.dart';
 
 /// Clean dark archival modal dialog for per-game settings.
 ///
 /// Hosts capability-aware segmented controls for Video Filter, Sound Hardware,
 /// Dialogue Mode, Display / Touch Mode, optional [ExtraEngineOptionsBand],
-/// folder reveal (desktop), and two-step confirmed game removal.
+/// SteamGridDB artwork controls, folder reveal (desktop), and two-step
+/// confirmed game removal.
 class GameSettingsDialog extends StatefulWidget {
   final Game game;
   final bool isDesktop;
@@ -15,6 +17,10 @@ class GameSettingsDialog extends StatefulWidget {
   final void Function(String field, String value) onStampOption;
   final VoidCallback onResetOverrides;
   final VoidCallback? onRemoveGame;
+  final String steamGridDbApiKey;
+  final bool isFetchingArtwork;
+  final Future<bool> Function({bool forceRefresh})? onFetchArtwork;
+  final VoidCallback? onArtworkChanged;
 
   const GameSettingsDialog({
     super.key,
@@ -24,6 +30,10 @@ class GameSettingsDialog extends StatefulWidget {
     required this.onStampOption,
     required this.onResetOverrides,
     this.onRemoveGame,
+    this.steamGridDbApiKey = '',
+    this.isFetchingArtwork = false,
+    this.onFetchArtwork,
+    this.onArtworkChanged,
   });
 
   static Future<void> show(
@@ -34,6 +44,10 @@ class GameSettingsDialog extends StatefulWidget {
     required void Function(String field, String value) onStampOption,
     required VoidCallback onResetOverrides,
     VoidCallback? onRemoveGame,
+    String steamGridDbApiKey = '',
+    bool isFetchingArtwork = false,
+    Future<bool> Function({bool forceRefresh})? onFetchArtwork,
+    VoidCallback? onArtworkChanged,
   }) {
     return showDialog<void>(
       context: context,
@@ -45,6 +59,10 @@ class GameSettingsDialog extends StatefulWidget {
         onStampOption: onStampOption,
         onResetOverrides: onResetOverrides,
         onRemoveGame: onRemoveGame,
+        steamGridDbApiKey: steamGridDbApiKey,
+        isFetchingArtwork: isFetchingArtwork,
+        onFetchArtwork: onFetchArtwork,
+        onArtworkChanged: onArtworkChanged,
       ),
     );
   }
@@ -79,11 +97,53 @@ class _GameSettingsDialogState extends State<GameSettingsDialog> {
 
   late Game _localGame;
   bool _confirmingRemove = false;
+  late bool _isFetchingArtwork;
+  String? _artworkStatus;
 
   @override
   void initState() {
     super.initState();
     _localGame = widget.game;
+    _isFetchingArtwork = widget.isFetchingArtwork;
+  }
+
+  Future<void> _handleFetchArtwork() async {
+    final cb = widget.onFetchArtwork;
+    if (cb == null || _isFetchingArtwork) return;
+    setState(() {
+      _isFetchingArtwork = true;
+      _artworkStatus = null;
+    });
+    try {
+      final updated = await cb(forceRefresh: true);
+      if (!mounted) return;
+      setState(() {
+        _isFetchingArtwork = false;
+        _artworkStatus = updated ? 'Artwork updated' : 'No new artwork found';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isFetchingArtwork = false;
+        _artworkStatus = 'Artwork fetch failed';
+      });
+    }
+  }
+
+  void _openArtworkPicker() {
+    ArtworkPickerDialog.show(
+      context,
+      game: _localGame,
+      apiKey: widget.steamGridDbApiKey,
+      onArtworkUpdated: () {
+        widget.onArtworkChanged?.call();
+        if (mounted) {
+          setState(() {
+            _artworkStatus = 'Artwork updated';
+          });
+        }
+      },
+    );
   }
 
   void _handleOptionChange(String field, String value) {
@@ -322,6 +382,8 @@ class _GameSettingsDialogState extends State<GameSettingsDialog> {
                           ),
                         ),
                       ],
+                      const SizedBox(height: 14),
+                      _buildArtworkSection(game),
                     ],
                   ),
                 ),
@@ -546,6 +608,125 @@ class _GameSettingsDialogState extends State<GameSettingsDialog> {
       ],
       activeValue: game.dialogueMode,
       isOverridden: game.isFieldOverridden('dialogueMode'),
+    );
+  }
+
+  Widget _buildArtworkSection(Game game) {
+    final hasApiKey = widget.steamGridDbApiKey.trim().isNotEmpty;
+    final hasExistingArt =
+        game.heroImagePath != null || game.boxArtPath != null;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _sectionBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'ARTWORK (STEAMGRIDDB)',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: _mutedInk,
+              letterSpacing: 0.7,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('game_settings_fetch_art_btn'),
+                onPressed:
+                    (!hasApiKey || _isFetchingArtwork || widget.onFetchArtwork == null)
+                        ? null
+                        : _handleFetchArtwork,
+                icon: _isFetchingArtwork
+                    ? const SizedBox(
+                        width: 13,
+                        height: 13,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: _accentInk,
+                        ),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 15),
+                label: Text(
+                  hasExistingArt ? 'Refresh Artwork' : 'Fetch Artwork',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _primaryInk,
+                  disabledForegroundColor: _mutedInk,
+                  backgroundColor: const Color(0xFF141418),
+                  side: const BorderSide(color: _borderColor),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                ),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('game_settings_choose_art_btn'),
+                onPressed: hasApiKey ? _openArtworkPicker : null,
+                icon: const Icon(Icons.photo_library_outlined, size: 15),
+                label: const Text(
+                  'Choose Artwork…',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _primaryInk,
+                  disabledForegroundColor: _mutedInk,
+                  backgroundColor: const Color(0xFF141418),
+                  side: const BorderSide(color: _borderColor),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (!hasApiKey) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Add SteamGridDB API key in Global Settings',
+              key: ValueKey('game_settings_sgdb_hint'),
+              style: TextStyle(
+                fontSize: 11,
+                color: _mutedInk,
+              ),
+            ),
+          ] else if (_artworkStatus != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _artworkStatus!,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: _accentInk,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

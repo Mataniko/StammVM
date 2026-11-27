@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../data/repositories/game_repository.dart';
 import '../data/repositories/settings_repository.dart';
+import '../data/services/artwork_cache_service.dart';
 import '../data/services/process_launcher_service.dart';
 import '../data/services/stammvm_ffi_service.dart';
 import '../domain/models/launch_result.dart';
 import '../models/app_settings.dart';
 import '../models/game.dart';
+import '../theme/artwork_stage_palette.dart';
 
 enum DesktopViewMode { hero, grid, table }
 
@@ -16,6 +19,8 @@ typedef LibraryFilterChip = ({String key, String label});
 class LibraryViewModel extends ChangeNotifier {
   final GameRepository _gameRepository;
   final SettingsRepository _settingsRepository;
+  final ArtworkCacheService _artworkCacheService;
+  final Set<String> _fetchingArtworkIds = <String>{};
 
   String _searchQuery = '';
   String _selectedFilter = 'All';
@@ -30,8 +35,11 @@ class LibraryViewModel extends ChangeNotifier {
   LibraryViewModel({
     required GameRepository gameRepository,
     required SettingsRepository settingsRepository,
+    ArtworkCacheService? artworkCacheService,
   })  : _gameRepository = gameRepository,
-        _settingsRepository = settingsRepository {
+        _settingsRepository = settingsRepository,
+        _artworkCacheService =
+            artworkCacheService ?? ArtworkCacheService.instance {
     final games = _gameRepository.games;
     if (games.isNotEmpty) {
       _selectedGame = games.first;
@@ -54,6 +62,9 @@ class LibraryViewModel extends ChangeNotifier {
   bool isGameRunning(String gameId) =>
       _runningGame?.id == gameId &&
       (_isInProcessSessionActive || _runningPid != null);
+  bool isFetchingArtwork(String gameId) =>
+      _fetchingArtworkIds.contains(gameId) ||
+      _artworkCacheService.isFetching(gameId);
 
   List<String> get availableFilterTags {
     final engineSet = <String>{};
@@ -183,6 +194,7 @@ class LibraryViewModel extends ChangeNotifier {
     if (_selectedGame == game) return;
     _selectedGame = game;
     notifyListeners();
+    _maybeAutoFetchArtwork(game);
   }
 
   void selectGameByIndex(int index) {
@@ -404,14 +416,164 @@ class LibraryViewModel extends ChangeNotifier {
   }
 
   void addImportedGames(List<Game> imported) {
+    List<Game> stored = const [];
     if (imported.isNotEmpty) {
-      final stored = _gameRepository.addGames(imported);
+      stored = _gameRepository.addGames(imported);
       final firstId = stored.isNotEmpty ? stored.first.id : imported.first.id;
       _selectedGame = _gameRepository.getGameById(firstId) ??
           (stored.isNotEmpty ? stored.first : imported.first);
     }
     _ensureValidSelection();
     notifyListeners();
+    for (final game in stored) {
+      _maybeAutoFetchArtwork(game);
+    }
+  }
+
+  /// Refreshes local media paths for [gameId] (e.g. after picking custom artwork)
+  /// and invalidates cached [ArtworkStagePalette] colors for its hero image.
+  void refreshGameMedia(String gameId, {bool clearMissing = false}) {
+    final prevHero = _gameRepository.getGameById(gameId)?.heroImagePath;
+    final refreshed = _gameRepository.refreshGameMedia(
+      gameId,
+      clearMissing: clearMissing,
+    );
+    if (prevHero != null && prevHero.isNotEmpty) {
+      ArtworkStagePalette.invalidate(prevHero);
+    }
+    if (refreshed != null) {
+      if (_selectedGame?.id == gameId) {
+        _selectedGame = refreshed;
+      }
+      if (_runningGame?.id == gameId) {
+        _runningGame = refreshed;
+      }
+      final newHero = refreshed.heroImagePath;
+      if (newHero != null && newHero.isNotEmpty) {
+        ArtworkStagePalette.invalidate(newHero);
+      }
+      notifyListeners();
+    }
+  }
+
+  /// Downloads and caches SteamGridDB artwork for [game] if an API key is configured.
+  Future<bool> fetchArtworkForGame(
+    Game game, {
+    bool forceRefresh = false,
+    int? pinnedSgdbGameId,
+  }) async {
+    final apiKey = settings.steamGridDbApiKey.trim();
+    if (apiKey.isEmpty) return false;
+    if (_fetchingArtworkIds.contains(game.id)) return false;
+
+    final prevHero =
+        _gameRepository.getGameById(game.id)?.heroImagePath ??
+            game.heroImagePath;
+
+    _fetchingArtworkIds.add(game.id);
+    notifyListeners();
+    try {
+      final updated = await _artworkCacheService.fetchAndCacheArtwork(
+        game: game,
+        apiKey: apiKey,
+        forceRefresh: forceRefresh,
+        pinnedSgdbGameId: pinnedSgdbGameId,
+      );
+      if (updated) {
+        if (prevHero != null && prevHero.isNotEmpty) {
+          ArtworkStagePalette.invalidate(prevHero);
+        }
+        final refreshed = _gameRepository.refreshGameMedia(game.id);
+        if (refreshed != null) {
+          if (_selectedGame?.id == game.id) {
+            _selectedGame = refreshed;
+          }
+          if (_runningGame?.id == game.id) {
+            _runningGame = refreshed;
+          }
+          final newHero = refreshed.heroImagePath;
+          if (newHero != null && newHero.isNotEmpty) {
+            ArtworkStagePalette.invalidate(newHero);
+          }
+        }
+      }
+      return updated;
+    } finally {
+      _fetchingArtworkIds.remove(game.id);
+      notifyListeners();
+    }
+  }
+
+  /// Sequentially downloads missing SteamGridDB artwork across the library
+  /// (or refreshes all games if none are missing), reporting progress via [onProgress].
+  Future<int> fetchMissingArtworkForAllGames({
+    void Function(int done, int total)? onProgress,
+  }) async {
+    if (settings.steamGridDbApiKey.trim().isEmpty) return 0;
+    final games = List<Game>.of(allGames);
+    if (games.isEmpty) return 0;
+
+    final missing = games
+        .where((g) => g.heroImagePath == null || g.boxArtPath == null)
+        .toList();
+    final targets = missing.isNotEmpty ? missing : games;
+    final forceRefresh = missing.isEmpty;
+
+    var updatedCount = 0;
+    final total = targets.length;
+    onProgress?.call(0, total);
+    for (var i = 0; i < total; i++) {
+      final ok = await fetchArtworkForGame(
+        targets[i],
+        forceRefresh: forceRefresh,
+      );
+      if (ok) updatedCount++;
+      onProgress?.call(i + 1, total);
+    }
+    return updatedCount;
+  }
+
+  /// Clears cached SteamGridDB artwork for [gameId] (or all games when `null`)
+  /// and re-resolves local media paths.
+  Future<void> clearArtworkCache({String? gameId}) async {
+    if (gameId != null) {
+      final prevHero = _gameRepository.getGameById(gameId)?.heroImagePath;
+      await _artworkCacheService.clearCacheForGame(gameId);
+      if (prevHero != null && prevHero.isNotEmpty) {
+        ArtworkStagePalette.invalidate(prevHero);
+      }
+      refreshGameMedia(gameId, clearMissing: true);
+      return;
+    }
+
+    final snapshot = List<Game>.of(allGames);
+    await _artworkCacheService.clearAllCache();
+    for (final g in snapshot) {
+      if (g.heroImagePath != null && g.heroImagePath!.isNotEmpty) {
+        ArtworkStagePalette.invalidate(g.heroImagePath!);
+      }
+      _gameRepository.refreshGameMedia(g.id, clearMissing: true);
+    }
+    if (_selectedGame != null) {
+      _selectedGame = _gameRepository.getGameById(_selectedGame!.id);
+    }
+    if (_runningGame != null) {
+      _runningGame = _gameRepository.getGameById(_runningGame!.id);
+    }
+    notifyListeners();
+  }
+
+  void _maybeAutoFetchArtwork(Game? game) {
+    if (game == null) return;
+    if (!settings.autoFetchArtwork ||
+        settings.steamGridDbApiKey.trim().isEmpty) {
+      return;
+    }
+    if (game.heroImagePath == null &&
+        game.boxArtPath == null &&
+        !isFetchingArtwork(game.id)) {
+      unawaited(fetchArtworkForGame(game));
+    }
   }
 
   void _ensureValidSelection() {

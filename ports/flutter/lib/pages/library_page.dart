@@ -184,6 +184,15 @@ class _LibraryPageState extends State<LibraryPage> {
                                 _viewModel.resetCustomOverrides(selectedGame),
                             onRemoveGame: () =>
                                 _viewModel.removeGame(selectedGame),
+                            isFetchingArtwork:
+                                _viewModel.isFetchingArtwork(selectedGame.id),
+                            onFetchArtwork: ({bool forceRefresh = false}) =>
+                                _viewModel.fetchArtworkForGame(
+                              selectedGame,
+                              forceRefresh: forceRefresh,
+                            ),
+                            onArtworkChanged: () =>
+                                _viewModel.refreshGameMedia(selectedGame.id),
                           )
                         : const Center(
                             key: ValueKey('empty_selection'),

@@ -25,6 +25,9 @@ class DesktopHeroDetailView extends StatefulWidget {
   final VoidCallback? onStopGame;
   final bool showHeaderBackButton;
   final VoidCallback? onBack;
+  final bool isFetchingArtwork;
+  final Future<bool> Function({bool forceRefresh})? onFetchArtwork;
+  final VoidCallback? onArtworkChanged;
 
   const DesktopHeroDetailView({
     super.key,
@@ -43,6 +46,9 @@ class DesktopHeroDetailView extends StatefulWidget {
     this.onStopGame,
     this.showHeaderBackButton = false,
     this.onBack,
+    this.isFetchingArtwork = false,
+    this.onFetchArtwork,
+    this.onArtworkChanged,
   });
 
   @override
@@ -117,6 +123,10 @@ class _DesktopHeroDetailViewState extends State<DesktopHeroDetailView> {
       onStampOption: _handleStampOption,
       onResetOverrides: _handleResetOverrides,
       onRemoveGame: widget.onRemoveGame,
+      steamGridDbApiKey: widget.settings.steamGridDbApiKey,
+      isFetchingArtwork: widget.isFetchingArtwork,
+      onFetchArtwork: widget.onFetchArtwork,
+      onArtworkChanged: widget.onArtworkChanged,
     );
   }
 

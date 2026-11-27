@@ -13,6 +13,8 @@ class AppSettings {
   final bool subtitles;
   final String musicDriver;
   final StageColorMode stageColorMode;
+  final String steamGridDbApiKey;
+  final bool autoFetchArtwork;
 
   const AppSettings({
     this.fullscreen = false,
@@ -26,6 +28,8 @@ class AppSettings {
     this.subtitles = true,
     this.musicDriver = 'default',
     this.stageColorMode = StageColorMode.neutralBleed,
+    this.steamGridDbApiKey = '',
+    this.autoFetchArtwork = true,
   });
 
   String? get binaryPath => executablePath.isEmpty ? null : executablePath;
@@ -42,6 +46,8 @@ class AppSettings {
     bool? subtitles,
     String? musicDriver,
     StageColorMode? stageColorMode,
+    String? steamGridDbApiKey,
+    bool? autoFetchArtwork,
   }) {
     return AppSettings(
       fullscreen: fullscreen ?? this.fullscreen,
@@ -55,6 +61,8 @@ class AppSettings {
       subtitles: subtitles ?? this.subtitles,
       musicDriver: musicDriver ?? this.musicDriver,
       stageColorMode: stageColorMode ?? this.stageColorMode,
+      steamGridDbApiKey: steamGridDbApiKey ?? this.steamGridDbApiKey,
+      autoFetchArtwork: autoFetchArtwork ?? this.autoFetchArtwork,
     );
   }
 
