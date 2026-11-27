@@ -116,6 +116,9 @@ class StammVMFfiService {
   }
 
   static String? _findSharedLibraryPath() {
+    if (Platform.isAndroid) {
+      return 'libstammvm_core.so';
+    }
     final libNames = Platform.isWindows
         ? const ['stammvm_core.dll']
         : Platform.isMacOS

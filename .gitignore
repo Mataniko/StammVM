@@ -338,3 +338,6 @@ CLAUDE.md
 /ports/flutter/web/wasm/
 /ports/flutter/test/failures/
 
+
+# Generated Android native FFI libraries
+ports/flutter/android/app/src/main/jniLibs/
