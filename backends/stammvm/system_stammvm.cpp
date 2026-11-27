@@ -24,6 +24,9 @@
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 #endif
+#if defined(__ANDROID__)
+#include <aaudio/AAudio.h>
+#endif
 
 #include "audio/mixer.h"
 #include "audio/mixer_intern.h"
@@ -120,6 +123,34 @@ void SDLCALL stammvmAudioCallback(void *userdata, SDL_AudioStream *stream, int a
 	}
 }
 
+#if defined(__ANDROID__)
+aaudio_data_callback_result_t stammvmAAudioCallback(
+	AAudioStream * /*stream*/,
+	void *userdata,
+	void *audioData,
+	int32_t numFrames) {
+	if (!audioData || numFrames <= 0)
+		return AAUDIO_CALLBACK_RESULT_CONTINUE;
+
+	const uint bytes = static_cast<uint>(numFrames) * 4u;
+	std::memset(audioData, 0, bytes);
+
+	auto *sys = static_cast<OSystem_StammVM *>(userdata);
+	if (!sys || sys->isAudioPaused())
+		return AAUDIO_CALLBACK_RESULT_CONTINUE;
+
+	if (sys->getExternalMixCallback()) {
+		sys->getExternalMixCallback()(static_cast<byte *>(audioData), bytes, sys->getExternalMixUserData());
+	} else {
+		auto *mixer = static_cast<Audio::MixerImpl *>(sys->getMixer());
+		if (mixer && mixer->isReady()) {
+			mixer->mixCallback(static_cast<byte *>(audioData), bytes);
+		}
+	}
+	return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+#endif
+
 } // anonymous namespace
 
 Common::MutexInternal *OSystem_StammVM::createMutex() {
@@ -171,6 +202,14 @@ OSystem_StammVM::OSystem_StammVM() : _width(640), _height(480), _screenChangeId(
 }
 
 void OSystem_StammVM::shutdown() {
+#if defined(__ANDROID__)
+	if (_aaudioStream) {
+		auto *stream = static_cast<AAudioStream *>(_aaudioStream);
+		AAudioStream_requestStop(stream);
+		AAudioStream_close(stream);
+		_aaudioStream = nullptr;
+	}
+#endif
 	if (_audioStream) {
 		SDL_SetAudioStreamGetCallback(_audioStream, nullptr, nullptr);
 		SDL_PauseAudioStreamDevice(_audioStream);
@@ -276,6 +315,9 @@ void OSystem_StammVM::applyBackendSettings() {
 }
 
 void OSystem_StammVM::warmAudioSubsystem() {
+#if defined(__ANDROID__)
+	return;
+#else
 	if (!SDL_WasInit(SDL_INIT_AUDIO)) {
 		SDL_InitSubSystem(SDL_INIT_AUDIO);
 	}
@@ -290,12 +332,34 @@ void OSystem_StammVM::warmAudioSubsystem() {
 			SDL_PauseAudioDevice(s_warmAudioDev);
 		}
 	}
+#endif
 }
 
 void OSystem_StammVM::initBackend() {
 	applyBackendSettings();
 	warmAudioSubsystem();
 
+#if defined(__ANDROID__)
+	if (!_aaudioStream) {
+		AAudioStreamBuilder *builder = nullptr;
+		if (AAudio_createStreamBuilder(&builder) == AAUDIO_OK && builder) {
+			AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
+			AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
+			AAudioStreamBuilder_setSampleRate(builder, 44100);
+			AAudioStreamBuilder_setChannelCount(builder, 2);
+			AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_I16);
+			AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+			AAudioStreamBuilder_setDataCallback(builder, stammvmAAudioCallback, this);
+			AAudioStream *stream = nullptr;
+			if (AAudioStreamBuilder_openStream(builder, &stream) == AAUDIO_OK && stream) {
+				_aaudioPaused.store(false);
+				AAudioStream_requestStart(stream);
+				_aaudioStream = stream;
+			}
+			AAudioStreamBuilder_delete(builder);
+		}
+	}
+#else
 	if (!_audioStream) {
 		SDL_AudioSpec spec{};
 		spec.format = SDL_AUDIO_S16LE;
@@ -311,6 +375,7 @@ void OSystem_StammVM::initBackend() {
 			}
 		}
 	}
+#endif
 
 	if (!_headless && !_frameCallback && !_window) {
 		ensureWindowAndGPU();
@@ -332,6 +397,9 @@ void OSystem_StammVM::initBackend() {
 }
 
 void OSystem_StammVM::setAudioPaused(bool paused) {
+#if defined(__ANDROID__)
+	_aaudioPaused.store(paused);
+#endif
 	if (!_audioStream)
 		return;
 	if (paused) {

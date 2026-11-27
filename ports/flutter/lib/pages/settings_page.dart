@@ -8,6 +8,9 @@ class SettingsPage extends StatelessWidget {
   final ValueChanged<AppSettings>? onSettingsChanged;
   final SettingsViewModel? viewModel;
   final VoidCallback? onBack;
+  final Future<int> Function({void Function(int done, int total)? onProgress})?
+      onDownloadMissingArtwork;
+  final Future<void> Function()? onClearArtworkCache;
 
   const SettingsPage({
     super.key,
@@ -15,6 +18,8 @@ class SettingsPage extends StatelessWidget {
     this.onSettingsChanged,
     this.viewModel,
     this.onBack,
+    this.onDownloadMissingArtwork,
+    this.onClearArtworkCache,
   });
 
   @override
@@ -27,6 +32,8 @@ class SettingsPage extends StatelessWidget {
           onSettingsChanged: onSettingsChanged,
           viewModel: viewModel,
           onBack: onBack ?? (canPop ? () => Navigator.of(context).maybePop() : null),
+          onDownloadMissingArtwork: onDownloadMissingArtwork,
+          onClearArtworkCache: onClearArtworkCache,
         ),
       ),
     );

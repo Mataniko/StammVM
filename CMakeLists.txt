@@ -191,6 +191,8 @@ if(APPLE)
         "-framework Cocoa"
         "-framework IOKit"
     )
+elseif(ANDROID)
+    target_link_libraries(stammvm_core PUBLIC aaudio)
 endif()
 
 # Shared Core Library Target for In-Process FFI Interop (Flutter / Mobile / Host UIs)

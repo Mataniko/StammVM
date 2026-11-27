@@ -176,6 +176,9 @@ class _StammVMAppState extends State<StammVMApp> with WidgetsBindingObserver {
             _settingsViewModel.updateSettings(s);
             _libraryViewModel.updateGlobalSettings(s);
           },
+          onDownloadMissingArtwork:
+              _libraryViewModel.fetchMissingArtworkForAllGames,
+          onClearArtworkCache: () => _libraryViewModel.clearArtworkCache(),
         ),
       ),
     );

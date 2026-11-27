@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show debugPrint;
 import '../../models/game.dart';
 import 'stammvm_ffi_service.dart';
 
@@ -10,10 +11,15 @@ class GameScannerService {
     String? customBinaryPath,
   }) async {
     final dir = Directory(path);
-    if (!dir.existsSync()) return const [];
+    final exists = dir.existsSync();
+    final ffiReady = StammVMFfiService.instance.isAvailable;
+    debugPrint('[GameScannerService] scanDirectory("$path") exists=$exists ffiReady=$ffiReady');
+    if (!exists) return const [];
 
-    if (StammVMFfiService.instance.isAvailable) {
-      return StammVMFfiService.instance.detectGamesInDirectory(path);
+    if (ffiReady) {
+      final games = StammVMFfiService.instance.detectGamesInDirectory(path);
+      debugPrint('[GameScannerService] detectGamesInDirectory -> ${games.length} game(s)');
+      return games;
     }
     return const [];
   }

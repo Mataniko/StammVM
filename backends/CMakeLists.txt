@@ -61,3 +61,6 @@ target_link_libraries(stammvm_backends PRIVATE
 if(TARGET SDL3::SDL3)
     target_link_libraries(stammvm_backends PRIVATE SDL3::SDL3)
 endif()
+if(ANDROID)
+    target_link_libraries(stammvm_backends PRIVATE aaudio)
+endif()

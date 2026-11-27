@@ -78,6 +78,24 @@ class _InGameViewportViewState extends State<InGameViewportView> {
   bool _saveBannerIsError = false;
   String? _toastMessage;
   Timer? _toastTimer;
+  bool _mobileHudExpanded = true;
+  Timer? _hudAutoHideTimer;
+
+  static bool get _isMobilePlatform => Platform.isAndroid || Platform.isIOS;
+
+  void _scheduleHudAutoHide() {
+    _hudAutoHideTimer?.cancel();
+    if (!_isMobilePlatform || _showOverlayMenu || _showSoftKeyboard) return;
+    _hudAutoHideTimer = Timer(const Duration(milliseconds: 3500), () {
+      if (!mounted || _showOverlayMenu || _showSoftKeyboard) return;
+      setState(() => _mobileHudExpanded = false);
+    });
+  }
+
+  void _revealMobileHud() {
+    setState(() => _mobileHudExpanded = true);
+    _scheduleHudAutoHide();
+  }
 
   @override
   void initState() {
@@ -101,6 +119,10 @@ class _InGameViewportViewState extends State<InGameViewportView> {
           widget.game.boxArtPath ??
           widget.game.heroImagePath,
     );
+    if (_isMobilePlatform) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      _scheduleHudAutoHide();
+    }
 
     _softKeyboardFocusNode.addListener(_onSoftKeyboardFocusChanged);
     _resetSoftKeyboardSentinel();
@@ -252,6 +274,7 @@ class _InGameViewportViewState extends State<InGameViewportView> {
   void dispose() {
     _frameTimer?.cancel();
     _toastTimer?.cancel();
+    _hudAutoHideTimer?.cancel();
     _currentFrameImage?.dispose();
     _saveDescController.dispose();
     _saveDescFocusNode.dispose();
@@ -259,6 +282,9 @@ class _InGameViewportViewState extends State<InGameViewportView> {
     _softKeyboardController.dispose();
     _softKeyboardFocusNode.dispose();
     _keyboardFocusNode.dispose();
+    if (_isMobilePlatform) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     WindowManagerHelper.restoreLauncherMode();
     super.dispose();
   }
@@ -784,19 +810,59 @@ class _InGameViewportViewState extends State<InGameViewportView> {
                     ffi.pushKey(down: down, keycode: keycode, ascii: ascii),
               ),
             if (!_showOverlayMenu)
-              InGameMenuPill(
-                accentColor: boxColor,
-                usesOriginalMenu: _localGame.usesOriginalMenu,
-                originalMenuKeyLabel: origShortcut?.label,
-                onOpenOriginalMenu:
-                    origShortcut != null ? _openOriginalGameMenu : null,
-                showMobileControls: showMobileControls,
-                isGamepadVisible: _showGamepadOverlay,
-                onToggleGamepad: _toggleGamepadOverlay,
-                isKeyboardVisible: _showSoftKeyboard,
-                onToggleKeyboard: _toggleSoftKeyboard,
-                onTap: () => _openOverlayMenu(0),
-              ),
+              if (_isMobilePlatform && !_mobileHudExpanded)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: SafeArea(
+                    child: Semantics(
+                      button: true,
+                      label: 'Show game controls',
+                      child: GestureDetector(
+                        key: const ValueKey('hud_reveal_handle_btn'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _revealMobileHud,
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: const Color(0x52121212),
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color: const Color(0x40FFFFFF),
+                              width: 1,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.tune_rounded,
+                            size: 15,
+                            color: Color(0xB3FAF8F4),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                InGameMenuPill(
+                  accentColor: boxColor,
+                  usesOriginalMenu: _localGame.usesOriginalMenu,
+                  originalMenuKeyLabel: origShortcut?.label,
+                  onOpenOriginalMenu:
+                      origShortcut != null ? _openOriginalGameMenu : null,
+                  showMobileControls: showMobileControls,
+                  isGamepadVisible: _showGamepadOverlay,
+                  onToggleGamepad: () {
+                    _toggleGamepadOverlay();
+                    _scheduleHudAutoHide();
+                  },
+                  isKeyboardVisible: _showSoftKeyboard,
+                  onToggleKeyboard: () {
+                    _toggleSoftKeyboard();
+                    _scheduleHudAutoHide();
+                  },
+                  onTap: () => _openOverlayMenu(0),
+                ),
             if (_toastMessage != null)
               InGameToastBanner(message: _toastMessage!),
             AnimatedSwitcher(

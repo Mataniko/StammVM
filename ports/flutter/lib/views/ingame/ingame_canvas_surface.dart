@@ -231,28 +231,49 @@ class _InGameCanvasSurfaceState extends State<InGameCanvasSurface> {
   Widget build(BuildContext context) {
     final isStretch = widget.videoFilter == 'STRETCH';
     final isCrt = widget.videoFilter == '4:3 CRT';
+    final frameW = widget.frameWidth > 0 ? widget.frameWidth : 320;
+    final frameH = widget.frameHeight > 0 ? widget.frameHeight : 200;
 
-    if (isStretch) {
-      return SizedBox.expand(
-        child: _buildInteractiveCanvas(isCrt: isCrt),
-      );
+    final gameView = isStretch
+        ? SizedBox.expand(child: _buildInteractiveCanvas(isCrt: isCrt))
+        : Center(
+            child: AspectRatio(
+              aspectRatio: 4.0 / 3.0,
+              child: SizedBox.expand(
+                child: _buildInteractiveCanvas(isCrt: isCrt),
+              ),
+            ),
+          );
+
+    if (!widget.isTrackpadMode) {
+      return gameView;
     }
 
-    // 4:3 PIXEL or 4:3 CRT: stretch non-square 320x200 DOS pixels into true 4:3 CRT aspect ratio
-    return Center(
-      child: AspectRatio(
-        aspectRatio: 4.0 / 3.0,
-        child: SizedBox.expand(
-          child: _buildInteractiveCanvas(isCrt: isCrt),
-        ),
-      ),
+    // In TRACKPAD / drag mode, allow dragging & tapping ANYWHERE on the screen
+    // (including black letterbox/pillarbox regions) to steer the virtual cursor.
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (PointerDownEvent event) {
+        widget.onRequestKeyboardFocus();
+        if (widget.isOverlayOpen) return;
+        _handleTrackpadPointerDown(event);
+      },
+      onPointerMove: (PointerMoveEvent event) {
+        if (widget.isOverlayOpen) return;
+        _handleTrackpadPointerMove(event, frameW, frameH);
+      },
+      onPointerUp: (PointerUpEvent event) {
+        if (widget.isOverlayOpen) return;
+        _handleTrackpadPointerUp(event);
+      },
+      onPointerCancel: (PointerCancelEvent event) {
+        _handleTrackpadPointerCancel(event);
+      },
+      child: SizedBox.expand(child: gameView),
     );
   }
 
   Widget _buildInteractiveCanvas({required bool isCrt}) {
-    final frameW = widget.frameWidth > 0 ? widget.frameWidth : 320;
-    final frameH = widget.frameHeight > 0 ? widget.frameHeight : 200;
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final canvasSize = Size(constraints.maxWidth, constraints.maxHeight);
@@ -269,66 +290,49 @@ class _InGameCanvasSurfaceState extends State<InGameCanvasSurface> {
               widget.onMouseMove(pt.x, pt.y);
             },
             onPointerDown: (PointerDownEvent event) {
+              if (widget.isTrackpadMode) return;
               widget.onRequestKeyboardFocus();
               if (widget.isOverlayOpen) return;
 
-              if (widget.isTrackpadMode) {
-                _handleTrackpadPointerDown(event);
-              } else {
-                int btn = 1;
-                if ((event.buttons & kSecondaryMouseButton) != 0) {
-                  btn = 2;
-                } else if ((event.buttons & kMiddleMouseButton) != 0) {
-                  btn = 4;
-                }
-                _lastPressedMouseButton = btn;
-
-                final pt =
-                    _mapLocalToGameCoords(event.localPosition, canvasSize);
-                widget.onMouseMove(pt.x, pt.y);
-                widget.onMouseButton(
-                  down: true,
-                  x: pt.x,
-                  y: pt.y,
-                  button: btn,
-                );
+              int btn = 1;
+              if ((event.buttons & kSecondaryMouseButton) != 0) {
+                btn = 2;
+              } else if ((event.buttons & kMiddleMouseButton) != 0) {
+                btn = 4;
               }
+              _lastPressedMouseButton = btn;
+
+              final pt =
+                  _mapLocalToGameCoords(event.localPosition, canvasSize);
+              widget.onMouseMove(pt.x, pt.y);
+              widget.onMouseButton(
+                down: true,
+                x: pt.x,
+                y: pt.y,
+                button: btn,
+              );
             },
             onPointerMove: (PointerMoveEvent event) {
-              if (widget.isOverlayOpen) return;
-              if (widget.isTrackpadMode) {
-                _handleTrackpadPointerMove(event, frameW, frameH);
-              } else {
-                final pt =
-                    _mapLocalToGameCoords(event.localPosition, canvasSize);
-                widget.onMouseMove(pt.x, pt.y);
-              }
+              if (widget.isTrackpadMode || widget.isOverlayOpen) return;
+              final pt =
+                  _mapLocalToGameCoords(event.localPosition, canvasSize);
+              widget.onMouseMove(pt.x, pt.y);
             },
             onPointerUp: (PointerUpEvent event) {
-              if (widget.isOverlayOpen) {
-                _activePointers.remove(event.pointer);
-                return;
-              }
-              if (widget.isTrackpadMode) {
-                _handleTrackpadPointerUp(event);
-              } else {
-                final btn = _lastPressedMouseButton;
-                _lastPressedMouseButton = 1;
-                final pt =
-                    _mapLocalToGameCoords(event.localPosition, canvasSize);
-                widget.onMouseButton(
-                  down: false,
-                  x: pt.x,
-                  y: pt.y,
-                  button: btn,
-                );
-              }
+              if (widget.isTrackpadMode) return;
+              if (widget.isOverlayOpen) return;
+              final btn = _lastPressedMouseButton;
+              _lastPressedMouseButton = 1;
+              final pt =
+                  _mapLocalToGameCoords(event.localPosition, canvasSize);
+              widget.onMouseButton(
+                down: false,
+                x: pt.x,
+                y: pt.y,
+                button: btn,
+              );
             },
-            onPointerCancel: (PointerCancelEvent event) {
-              if (widget.isTrackpadMode) {
-                _handleTrackpadPointerCancel(event);
-              }
-            },
+            onPointerCancel: (PointerCancelEvent event) {},
             onPointerSignal: (PointerSignalEvent event) {
               if (widget.isOverlayOpen) return;
               if (event is PointerScrollEvent) {

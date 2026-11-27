@@ -223,6 +223,9 @@ public:
 	void applyBackendSettings();
 	void pumpAudio();
 	void setAudioPaused(bool paused);
+#if defined(__ANDROID__)
+	bool isAudioPaused() const { return _aaudioPaused.load(); }
+#endif
 
 	typedef void (*AudioMixCallback)(byte *buf, uint len, void *userData);
 	void setExternalMixCallback(AudioMixCallback cb, void *userData) {
@@ -339,6 +342,10 @@ private:
 	uint _gpuTexHeight;
 
 	SDL_AudioStream *_audioStream;
+#if defined(__ANDROID__)
+	void *_aaudioStream = nullptr;
+	std::atomic<bool> _aaudioPaused{false};
+#endif
 	SDL_Window *_window;
 	SDL_GPUDevice *_gpuDevice;
 	bool _windowClaimed;

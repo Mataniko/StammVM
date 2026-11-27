@@ -1,6 +1,7 @@
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 
 import '../../models/app_settings.dart';
@@ -91,7 +92,8 @@ class StammVMFfiService {
       _initCoreConfig(_bindings!, customConfigPath);
       _initialized = true;
       return true;
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('[StammVMFfiService] ensureLoaded failed (libPath=$libPath): $e\n$st');
       _lib = null;
       _bindings = null;
       _initialized = false;
